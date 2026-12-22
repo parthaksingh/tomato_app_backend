@@ -1,0 +1,26 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Tomato Dispatch API", "version": "1.0.0" },
+  "servers": [{ "url": "/" }],
+  "paths": {
+    "/api/eval/actors": { "post": { "summary": "Seed test actors; requires ENABLE_EVAL_ACTORS=true", "responses": { "201": { "description": "Actor JWTs" } } } },
+    "/api/orders": { "post": { "security": [{ "bearerAuth": [] }], "summary": "Create order using Idempotency-Key", "parameters": [{ "in": "header", "name": "Idempotency-Key", "required": true, "schema": { "type": "string" } }], "responses": { "201": { "description": "Order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } } } } },
+    "/api/orders/{id}": { "get": { "security": [{ "bearerAuth": [] }], "summary": "Get order", "parameters": [{ "$ref": "#/components/parameters/OrderId" }], "responses": { "200": { "description": "Order" } } } },
+    "/api/orders/{id}/status": { "post": { "security": [{ "bearerAuth": [] }], "summary": "Transition an order", "parameters": [{ "$ref": "#/components/parameters/OrderId" }], "responses": { "200": { "description": "Updated order" }, "409": { "description": "Illegal transition" } } } },
+    "/api/orders/{id}/track": { "get": { "security": [{ "bearerAuth": [] }], "summary": "SSE tracking stream", "description": "Events include status, rider offers, assignment and rider.location with ETA.", "parameters": [{ "$ref": "#/components/parameters/OrderId" }], "responses": { "200": { "description": "text/event-stream" } } } },
+    "/api/riders/{id}/location": { "post": { "security": [{ "bearerAuth": [] }], "summary": "Write rider location ping", "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Location stored" } } } },
+    "/api/riders/{id}/offers": { "get": { "security": [{ "bearerAuth": [] }], "summary": "List rider offers", "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Offers with offer_id and order_id" } } } },
+    "/api/riders/{id}/offers/{offerId}/accept": { "post": { "security": [{ "bearerAuth": [] }], "summary": "Accept an unexpired offer", "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }, { "in": "path", "name": "offerId", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Assigned order" }, "409": { "description": "Offer expired" } } } },
+    "/api/payments/webhook": { "post": { "summary": "Signed payment succeeded webhook", "description": "X-Signature is t=<unix seconds>,v1=<hex HMAC-SHA256(secret, '<t>.' + raw body)>.", "responses": { "200": { "description": "Processed once" }, "401": { "description": "Invalid signature" }, "409": { "description": "Replay or amount mismatch" } } } },
+    "/api/support/ask": { "post": { "security": [{ "bearerAuth": [] }], "summary": "Grounded order location and delay answers", "responses": { "200": { "description": "Answer from order records" } } } },
+    "/api/ops/delays": { "get": { "security": [{ "bearerAuth": [] }], "summary": "Classify orders stalled over 15 minutes (admin)", "responses": { "200": { "description": "Heuristic classifications" } } } }
+  },
+  "components": {
+    "securitySchemes": { "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" } },
+    "schemas": {
+      "Order": { "type": "object", "required": ["id", "status", "total"], "properties": { "id": { "type": "string" }, "status": { "type": "string" }, "total": { "type": "integer" } } },
+      "Error": { "type": "object", "properties": { "error": { "type": "object", "properties": { "code": { "type": "string" }, "message": { "type": "string" } } } } }
+    },
+    "parameters": { "OrderId": { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } } }
+  }
+}

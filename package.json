@@ -1,0 +1,10 @@
+{
+  "name": "tomato-dispatch-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Order, dispatch, payment and live tracking API for Tomato",
+  "main": "src/server.js",
+  "scripts": { "start": "node src/server.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "express": "^4.21.2", "pg": "^8.13.1", "redis": "^4.7.0" }
+}
