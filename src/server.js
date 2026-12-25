@@ -61,6 +61,7 @@ function etaMinutes(fromLat, fromLng, toLat, toLng) {
 async function getOrder(id) { const { rows } = await pool.query('SELECT * FROM orders WHERE id=$1', [id]); return rows[0]; }
 
 app.use(express.json({ limit: '1mb', verify: (req, res, buf) => { req.rawBody = Buffer.from(buf); } }));
+app.get('/', (req, res) => res.redirect(302, '/docs'));
 app.get('/health', async (req, res) => res.json({ ok: true }));
 app.get('/docs', (req, res) => res.type('html').send('<!doctype html><html><head><title>Tomato API</title><link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css"></head><body><div id="swagger-ui"></div><script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script><script>SwaggerUIBundle({url:"/openapi.json",dom_id:"#swagger-ui"})</script></body></html>'));
 app.get('/openapi.json', (req, res) => res.sendFile(path.join(__dirname, '..', 'openapi.json')));
@@ -202,7 +203,13 @@ app.get('/api/orders/:id/track', auth, async (req, res) => {
   if (req.actor.role !== 'admin' && ![order.customer_id, order.restaurant_id, order.rider_id].includes(req.actor.id)) return fail(res, 403, 'FORBIDDEN', 'This order is not visible to this actor.');
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' }); res.flushHeaders();
   const set = streams.get(order.id) || new Set(); set.add(res); streams.set(order.id, set);
-  res.write(`event: order.snapshot\ndata: ${JSON.stringify({ type: 'order.snapshot', ...orderJson(order), eta_minutes: order.rider_id ? 5 : null })}\n\n`);
+  let eta = null;
+  if (order.rider_id && ['READY', 'PICKED_UP'].includes(order.status)) {
+    const { rows } = await pool.query('SELECT lat,lng,location_at FROM actors WHERE id=$1', [order.rider_id]);
+    const rider = rows[0];
+    if (rider?.lat != null && rider.location_at && Date.now() - new Date(rider.location_at).getTime() <= 60000) eta = etaMinutes(rider.lat, rider.lng, order.lat, order.lng);
+  }
+  res.write(`event: order.snapshot\ndata: ${JSON.stringify({ type: 'order.snapshot', ...orderJson(order), eta_minutes: eta })}\n\n`);
   const heartbeat = setInterval(() => res.write(': heartbeat\n\n'), 15000);
   req.on('close', () => { clearInterval(heartbeat); set.delete(res); if (!set.size) streams.delete(order.id); });
 });
